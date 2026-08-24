@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Remote Button Mapper — Settings</title>
+<link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar">
+      <div class="brand">Remote Button Mapper</div>
+      <button class="tab-btn active" data-tab="connection">🔗 Connection</button>
+      <button class="tab-btn" data-tab="buttons">⌨️ Buttons</button>
+      <button class="tab-btn" data-tab="voice">🎙️ Voice</button>
+      <button class="tab-btn" data-tab="about">ℹ️ About</button>
+    </nav>
+
+    <main class="content">
+
+      <!-- ===================== CONNECTION TAB ===================== -->
+      <section class="tab-panel active" id="panel-connection">
+        <h1>Connection</h1>
+
+        <div class="card">
+          <h2>1. Pair the remote (OS-level)</h2>
+          <p class="hint">
+            This makes the arrow/OK/back/volume buttons work as a normal keyboard —
+            required before anything else on this page.
+          </p>
+          <ol class="steps">
+            <li>Turn on Bluetooth in ChromeOS Settings.</li>
+            <li>Hold two buttons on the remote (commonly Home + Back) until it blinks / enters pairing mode.</li>
+            <li>Pick it from the Chromebox Bluetooth device list and connect.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h2>2. Connect the voice channel (ATVV)</h2>
+          <p class="hint">
+            Separate Bluetooth GATT session used only for the mic button. Independent
+            from step 1 — do this every time you want to use voice.
+          </p>
+          <button id="connectBtn">Connect to Remote (ATVV service)</button>
+          <div id="connState" class="state">Not connected</div>
+        </div>
+
+        <div class="card">
+          <h2>Debug log</h2>
+          <p class="hint">Watch this while pressing buttons to see raw key names / BLE notifications.</p>
+          <pre id="log"></pre>
+          <button id="clearLog" class="secondary">Clear log</button>
+        </div>
+      </section>
+
+      <!-- ===================== BUTTONS TAB ===================== -->
+      <section class="tab-panel" id="panel-buttons">
+        <header class="panel-header">
+          <h1>Button Mapping</h1>
+          <label class="toggle">
+            <span>Enable Custom Button Controls</span>
+            <input type="checkbox" id="enabledToggle" checked />
+          </label>
+        </header>
+
+        <p class="hint">
+          Click <strong>Learn</strong>, then press the remote button you want to map — the
+          extension detects which key it sends. Then choose what single-click, double-click,
+          and long-press should do.
+        </p>
+
+        <div id="rows"></div>
+        <button id="addRow" class="secondary">+ Add Button</button>
+
+        <div class="card timing-card">
+          <label class="timing">
+            Double-click window (ms)
+            <input type="number" id="doubleClickMs" min="100" max="1000" step="50" />
+          </label>
+          <label class="timing">
+            Long-press threshold (ms)
+            <input type="number" id="longPressMs" min="200" max="2000" step="50" />
+          </label>
+          <button id="save">Save</button>
+          <span id="status"></span>
+        </div>
+      </section>
+
+      <!-- ===================== VOICE TAB ===================== -->
+      <section class="tab-panel" id="panel-voice">
+        <h1>Voice → Search</h1>
+        <p class="hint">
+          Connect on the <strong>Connection</strong> tab first. Then hold the mic button,
+          speak, and release.
+        </p>
+
+        <div class="card">
+          <h2>Verify audio decode</h2>
+          <p class="hint">Download a capture as WAV and play it to confirm decode settings before wiring up search.</p>
+          <div class="row">
+            <label>Sample rate <input type="number" id="sampleRate" value="16000" /></label>
+            <label>Predictor reset per frame
+              <input type="checkbox" id="resetPerFrame" checked />
+            </label>
+          </div>
+          <p class="hint">A public reference implementation for this remote family confirms 16000 Hz
+            is the only sample rate it negotiates — leave this at 16000 unless your log shows otherwise.</p>
+          <button id="downloadWav" class="secondary">Download last capture as WAV</button>
+          <div id="captureState" class="state">No capture yet</div>
+        </div>
+
+        <div class="card">
+          <h2>Speech-to-Text + auto-search</h2>
+          <p class="hint">
+            Requires your own STT API. Default assumes a Google Cloud Speech-to-Text v1
+            REST endpoint (16-bit PCM, LINEAR16).
+          </p>
+          <label>STT endpoint URL
+            <input type="text" id="sttUrl" placeholder="https://speech.googleapis.com/v1/speech:recognize?key=YOUR_KEY" />
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="autoMode" />
+            Auto-transcribe and search after each mic release
+          </label>
+          <button id="transcribeBtn">Transcribe last capture</button>
+          <div id="transcript" class="state"></div>
+          <div class="row">
+            <button id="insertBtn" class="secondary">Insert into focused field</button>
+            <button id="searchBtn" class="secondary">Open Google search</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== ABOUT TAB ===================== -->
+      <section class="tab-panel" id="panel-about">
+        <h1>About</h1>
+        <div class="card">
+          <p><strong>Remote Button Mapper</strong> — maps a Bluetooth HID remote's buttons
+            (single/double/long-press) to browser actions on ChromeOS, plus an experimental
+            voice-search pipeline using the remote's ATVV microphone channel.</p>
+          <p class="hint">Current version: <code id="currentVersion"></code> ·
+            Works while a browser tab has focus (not system-wide) ·
+            See README.md in the extension folder for full setup notes and known limits.</p>
+        </div>
+
+        <div class="card">
+          <h2>Updates</h2>
+          <p class="hint">
+            Chrome can't silently auto-install unpacked extensions. This checks a
+            <code>version.json</code> you host (e.g. on GitHub) and tells you when a newer
+            build is available — you still unzip and click "Reload" on
+            <code>chrome://extensions</code> yourself.
+          </p>
+          <label>Update check URL (raw version.json)
+            <input type="text" id="updateUrl" placeholder="https://raw.githubusercontent.com/you/repo/main/version.json" />
+          </label>
+          <button id="checkUpdateBtn">Check now</button>
+          <div id="updateState" class="state"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="settings.js"></script>
+  <script src="actions.js"></script>
+  <script src="options.js"></script>
+  <script src="adpcm.js"></script>
+  <script src="voice.js"></script>
+  <script src="update.js"></script>
+</body>
+</html>
