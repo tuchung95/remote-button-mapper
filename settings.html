@@ -9,10 +9,23 @@
   <div class="shell">
     <nav class="sidebar">
       <div class="brand">Remote Button Mapper</div>
-      <button class="tab-btn active" data-tab="connection">🔗 Connection</button>
-      <button class="tab-btn" data-tab="buttons">⌨️ Buttons</button>
-      <button class="tab-btn" data-tab="voice">🎙️ Voice</button>
-      <button class="tab-btn" data-tab="about">ℹ️ About</button>
+      <div class="search-box">
+        <input type="text" id="tabSearch" placeholder="Search" autocomplete="off" />
+      </div>
+      <div class="nav-list">
+        <button class="tab-btn active" data-tab="connection">
+          <span class="tab-icon" style="background:#3b82f6">🔗</span>Connection
+        </button>
+        <button class="tab-btn" data-tab="buttons">
+          <span class="tab-icon" style="background:#8b5cf6">⌨️</span>Buttons
+        </button>
+        <button class="tab-btn" data-tab="voice">
+          <span class="tab-icon" style="background:#ef4444">🎙️</span>Voice
+        </button>
+        <button class="tab-btn" data-tab="about">
+          <span class="tab-icon" style="background:#6b7280">ℹ️</span>About
+        </button>
+      </div>
     </nav>
 
     <main class="content">
@@ -58,7 +71,7 @@
           <h1>Button Mapping</h1>
           <label class="toggle">
             <span>Enable Custom Button Controls</span>
-            <input type="checkbox" id="enabledToggle" checked />
+            <input type="checkbox" class="switch" id="enabledToggle" checked />
           </label>
         </header>
 
@@ -98,8 +111,8 @@
           <p class="hint">Download a capture as WAV and play it to confirm decode settings before wiring up search.</p>
           <div class="row">
             <label>Sample rate <input type="number" id="sampleRate" value="16000" /></label>
-            <label>Predictor reset per frame
-              <input type="checkbox" id="resetPerFrame" checked />
+            <label class="checkbox-row">Predictor reset per frame
+              <input type="checkbox" class="switch" id="resetPerFrame" checked />
             </label>
           </div>
           <p class="hint">A public reference implementation for this remote family confirms 16000 Hz
@@ -118,7 +131,7 @@
             <input type="text" id="sttUrl" placeholder="https://speech.googleapis.com/v1/speech:recognize?key=YOUR_KEY" />
           </label>
           <label class="checkbox-row">
-            <input type="checkbox" id="autoMode" />
+            <input type="checkbox" class="switch" id="autoMode" />
             Auto-transcribe and search after each mic release
           </label>
           <button id="transcribeBtn">Transcribe last capture</button>

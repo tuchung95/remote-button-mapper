@@ -8,6 +8,17 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
+const tabSearch = document.getElementById("tabSearch");
+if (tabSearch) {
+  tabSearch.addEventListener("input", () => {
+    const q = tabSearch.value.trim().toLowerCase();
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      const label = btn.textContent.trim().toLowerCase();
+      btn.style.display = !q || label.includes(q) ? "" : "none";
+    });
+  });
+}
+
 // Allow deep-linking from the popup, e.g. settings.html#voice
 const initialTab = location.hash.replace("#", "");
 if (initialTab) {
