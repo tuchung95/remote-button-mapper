@@ -39,45 +39,149 @@ function bytesToHex(bytes) {
 }
 
 // --- Connect ---------------------------------------------------------
-document.getElementById("connectBtn").addEventListener("click", async () => {
+//
+// Why this isn't a plain filtered requestDevice: the chooser only lists
+// devices whose *advertisement* matches, and this remote advertises as an HID
+// keyboard — the ATVV service is only visible after connecting. Filtering by
+// ATVV_SERVICE therefore shows an empty chooser even when the remote is paired
+// and sitting right there. So: chooser with acceptAllDevices, ATVV requested as
+// an optional service, and the pick remembered so later connects skip the
+// chooser entirely.
+const DEVICE_KEY = "atvvDeviceId";
+
+// Requested so their UUIDs are readable for diagnostics when ATVV is missing.
+// Standard 16-bit services are confirmed assignments; fe95 is Xiaomi's vendor
+// service — a guess that this remote family exposes it, harmless if absent.
+const DIAGNOSTIC_SERVICES = [
+  ATVV_SERVICE,
+  0x1800, // Generic Access
+  0x1801, // Generic Attribute
+  0x180a, // Device Information
+  0x180f, // Battery
+  0x1812, // HID over GATT
+  "0000fe95-0000-1000-8000-00805f9b34fb",
+];
+
+async function getSavedDevice() {
+  // getDevices() returns devices already granted to this extension, so a paired
+  // remote can be reconnected without it advertising. Needs Chrome 85+, and on
+  // some builds chrome://flags/#enable-web-bluetooth-new-permissions-backend.
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
+  const { [DEVICE_KEY]: savedId } = await chrome.storage.local.get([DEVICE_KEY]);
+  if (!savedId) return null;
   try {
-    log("Requesting device (filtering by ATVV service)…");
-    device = await navigator.bluetooth.requestDevice({
-      filters: [{ services: [ATVV_SERVICE] }],
-    });
-    log(`Selected: ${device.name || device.id}`);
+    const devices = await navigator.bluetooth.getDevices();
+    return devices.find((d) => d.id === savedId) || null;
+  } catch (err) {
+    log("getDevices() unavailable: " + err.message);
+    return null;
+  }
+}
 
-    device.addEventListener("gattserverdisconnected", () => {
-      connStateEl.textContent = "Disconnected";
-      log("GATT disconnected.");
-    });
+async function chooseDevice() {
+  log("Opening chooser (all Bluetooth devices — the remote does not advertise ATVV)…");
+  const dev = await navigator.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: DIAGNOSTIC_SERVICES,
+  });
+  await chrome.storage.local.set({ [DEVICE_KEY]: dev.id });
+  log(`Remembered ${dev.name || dev.id} — next connect will skip the chooser.`);
+  return dev;
+}
 
-    server = await device.gatt.connect();
-    const service = await server.getPrimaryService(ATVV_SERVICE);
-    txChar = await service.getCharacteristic(ATVV_CHAR_TX);
-    rxChar = await service.getCharacteristic(ATVV_CHAR_RX);
-    ctlChar = await service.getCharacteristic(ATVV_CHAR_CTL);
+async function attachToDevice(dev) {
+  device = dev;
+  log(`Connecting to: ${dev.name || dev.id}`);
 
-    await ctlChar.startNotifications();
-    ctlChar.addEventListener("characteristicvaluechanged", onCtlNotify);
+  device.addEventListener("gattserverdisconnected", () => {
+    connStateEl.textContent = "Disconnected";
+    log("GATT disconnected.");
+  });
 
-    await rxChar.startNotifications();
-    rxChar.addEventListener("characteristicvaluechanged", onAudioNotify);
+  server = await device.gatt.connect();
+  log("GATT connected. Looking for the ATVV service…");
 
-    connStateEl.textContent = `Connected to ${device.name || "remote"} — waiting for mic button…`;
-    log("Subscribed to CTL and RX notifications. Try the capability request…");
+  let service;
+  try {
+    service = await server.getPrimaryService(ATVV_SERVICE);
+  } catch (err) {
+    const found = await server.getPrimaryServices().catch(() => []);
+    log(
+      "No ATVV service on this device. Services visible to us: " +
+        (found.map((s) => s.uuid).join(", ") || "none") +
+        " (only the UUIDs listed in DIAGNOSTIC_SERVICES can be seen)."
+    );
+    throw new Error("ATVV service not found — is this the right device?");
+  }
 
-    // Ask the remote for its capabilities (per spec, sent via TX).
-    try {
-      await txChar.writeValue(new Uint8Array([CTL.GET_CAPS_RESP])); // best-effort probe
-      log("Sent capability probe on TX (adjust opcode if remote doesn't respond).");
-    } catch (e) {
-      log("Capability probe write failed (non-fatal): " + e.message);
+  txChar = await service.getCharacteristic(ATVV_CHAR_TX);
+  rxChar = await service.getCharacteristic(ATVV_CHAR_RX);
+  ctlChar = await service.getCharacteristic(ATVV_CHAR_CTL);
+
+  await ctlChar.startNotifications();
+  ctlChar.addEventListener("characteristicvaluechanged", onCtlNotify);
+
+  await rxChar.startNotifications();
+  rxChar.addEventListener("characteristicvaluechanged", onAudioNotify);
+
+  connStateEl.textContent = `Connected to ${device.name || "remote"} — waiting for mic button…`;
+  log("Subscribed to CTL and RX notifications. Try the capability request…");
+
+  // Ask the remote for its capabilities (per spec, sent via TX).
+  try {
+    await txChar.writeValue(new Uint8Array([CTL.GET_CAPS_RESP])); // best-effort probe
+    log("Sent capability probe on TX (adjust opcode if remote doesn't respond).");
+  } catch (e) {
+    log("Capability probe write failed (non-fatal): " + e.message);
+  }
+}
+
+function explainConnectFailure(err) {
+  if (err.name === "NotFoundError") {
+    // Covers both "user closed the chooser" and "chooser was empty".
+    log(
+      "No device picked. If the list was empty: a remote that is already " +
+        "connected as a keyboard stops advertising, so nothing shows up. Put it " +
+        "back into pairing mode (usually hold Home + Back until it blinks) and " +
+        "click Connect again — pick it here even though ChromeOS lists it as paired."
+    );
+    return "No device selected — see log";
+  }
+  if (err.name === "SecurityError") {
+    log("Blocked by the browser — Web Bluetooth needs this page open as its own tab, opened by a click.");
+    return "Blocked — see log";
+  }
+  if (err.name === "NetworkError") {
+    log("Could not reach the remote. Wake it with a button press and retry; if ChromeOS just paired it, give it a few seconds.");
+    return "Connection failed — see log";
+  }
+  return "Connection failed — see log";
+}
+
+document.getElementById("connectBtn").addEventListener("click", async () => {
+  connStateEl.textContent = "Connecting…";
+  try {
+    if (!navigator.bluetooth) {
+      log("This browser exposes no Web Bluetooth API.");
+      connStateEl.textContent = "Web Bluetooth unavailable";
+      return;
     }
+    let dev = await getSavedDevice();
+    if (dev) log("Reusing previously picked device — no chooser needed.");
+    else dev = await chooseDevice();
+    await attachToDevice(dev);
   } catch (err) {
     log("Connection error: " + err.message);
-    connStateEl.textContent = "Connection failed — see log";
+    connStateEl.textContent = explainConnectFailure(err);
   }
+});
+
+document.getElementById("forgetDeviceBtn").addEventListener("click", async () => {
+  await chrome.storage.local.remove([DEVICE_KEY]);
+  if (device && device.gatt.connected) device.gatt.disconnect();
+  device = server = txChar = rxChar = ctlChar = null;
+  connStateEl.textContent = "Not connected";
+  log("Forgot the saved device — next connect opens the chooser.");
 });
 
 function onCtlNotify(event) {

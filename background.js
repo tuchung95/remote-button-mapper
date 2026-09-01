@@ -1,3 +1,7 @@
+// Set this once to your hosted raw version.json and nobody has to paste a URL
+// into Settings — leave "" to fall back to whatever the user typed there.
+const DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/tuchung95/remote-button-mapper/main/version.json";
+
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     chrome.storage.sync.get(["bindings"], (data) => {
@@ -34,7 +38,8 @@ function isNewerVersion(remote, local) {
 }
 
 async function checkForUpdate() {
-  const { updateUrl } = await chrome.storage.sync.get(["updateUrl"]);
+  const stored = await chrome.storage.sync.get(["updateUrl"]);
+  const updateUrl = stored.updateUrl || DEFAULT_UPDATE_URL;
   if (!updateUrl) return;
 
   try {
@@ -47,6 +52,10 @@ async function checkForUpdate() {
       updateCheck: {
         latestVersion: data.version || null,
         downloadUrl: data.downloadUrl || null,
+        // Consumed by selfupdate.js to overwrite the extension folder in place.
+        baseUrl: data.baseUrl || null,
+        files: Array.isArray(data.files) ? data.files : null,
+        removedFiles: Array.isArray(data.removedFiles) ? data.removedFiles : [],
         notes: data.notes || "",
         checkedAt: Date.now(),
         isNewer,
@@ -64,6 +73,13 @@ async function checkForUpdate() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.cmd === "getUpdateUrl") {
+    chrome.storage.sync.get(["updateUrl"]).then((d) =>
+      sendResponse({ updateUrl: d.updateUrl || "", effectiveUrl: d.updateUrl || DEFAULT_UPDATE_URL })
+    );
+    return true;
+  }
+
   if (msg.cmd === "checkForUpdateNow") {
     checkForUpdate().then(() => sendResponse({ ok: true }));
     return true; // keep the message channel open for the async response

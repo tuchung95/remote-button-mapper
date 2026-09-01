@@ -26,10 +26,15 @@ A Chrome (ChromeOS/Chromebox) extension, Manifest V3, unpacked/dev-loaded
    STT REST endpoint and the transcript inserted into the page or opened as
    a Google search.
 
-There's also a lightweight **update checker** (`background.js` alarm +
-`update.js` + `settings.html#about`) that polls a hosted `version.json` and
-badges the extension icon — it can only notify, not silently reinstall,
-since this isn't a Web Store extension.
+There's also an **update system** (`background.js` alarm + `update.js` +
+`selfupdate.js` + `settings.html#about`) that polls a hosted `version.json`,
+badges the extension icon, and can install the new build itself: the user
+grants the Settings page write access to the extension's own folder once
+(File System Access API, handle persisted in IndexedDB), then new files are
+fetched from `baseUrl`/`files` in `version.json`, written over the folder,
+and `chrome.runtime.reload()` makes Chrome re-read it. Installing needs a
+page (not the service worker), so it happens when the Settings page is open,
+or on the "Install update now" button.
 
 ## Files
 
@@ -44,8 +49,9 @@ since this isn't a Web Store extension.
 | `adpcm.js` | Standalone IMA ADPCM decoder + WAV encoder. Pure functions, no chrome APIs — could be unit tested standalone. |
 | `voice.js` | Connection-tab + Voice-tab logic: Web Bluetooth ATVV connect, notification handlers, capture buffer, transcribe, insert/search. |
 | `update.js` | About-tab logic: shows current version, update URL config, manual "Check now". |
+| `selfupdate.js` | About-tab logic: extension-folder handle (IndexedDB), download-then-write installer, auto-install on page open. |
 | `popup.html/js` | Toolbar popup: enable toggle, last-key debug readout, "Settings" button. |
-| `version.json` | Sample file meant to be hosted (e.g. raw GitHub URL) for the update checker to poll. **`downloadUrl` inside it is still a placeholder — needs the real repo URL.** |
+| `version.json` | Sample file meant to be hosted (e.g. raw GitHub URL) for the update checker to poll; `baseUrl` + `files` drive the automatic install. **URLs inside it are still placeholders — need the real repo.** |
 
 ## Known unknowns / next steps (in priority order)
 
@@ -70,8 +76,14 @@ since this isn't a Web Store extension.
    notification as an independent block. If captured WAVs still sound
    wrong after nibble-order was fixed, this is the next thing to check.
 
-3. **`downloadUrl` in `version.json` is a placeholder** — needs the user's
-   actual GitHub username/repo once they've pushed.
+3. **`baseUrl`/`downloadUrl` in `version.json` are placeholders** — need the
+   user's actual GitHub username/repo once they've pushed, and `baseUrl`
+   should point at a release tag rather than `main`. `DEFAULT_UPDATE_URL` in
+   `background.js` is likewise empty; setting it removes the last thing the
+   user has to paste into Settings.
+   **Untested against hardware:** the self-update write path has never run on
+   the user's Chromebox — whether Chrome there persists the folder's readwrite
+   grant across restarts (vs. re-prompting on the button) is unverified.
 
 4. **No automated tests.** `adpcm.js` is pure and testable in isolation
    (Node, no DOM) if that's ever worth setting up.

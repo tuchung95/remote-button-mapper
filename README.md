@@ -47,6 +47,25 @@ used by most TV remotes with a microphone. Open the popup → **Settings** →
 1. **Connect** — pairs a Web Bluetooth GATT session with the remote's ATVV
    service (this works alongside the existing HID keyboard pairing; it's a
    separate channel).
+
+   **The remote is paired but doesn't show up in the chooser.** Expected, and
+   there are two separate reasons:
+
+   - *The chooser lists everything.* The remote advertises itself as a
+     keyboard, never as an ATVV device, so the list can't be filtered down to
+     it — scroll the whole list and pick it by name. (Filtering by the voice
+     service is what made the list look empty before.)
+   - *The list is genuinely empty.* A BLE device that's already connected as a
+     keyboard stops advertising, and the chooser only sees devices that are
+     advertising. Put the remote back into pairing mode (hold Home + Back
+     until it blinks) and click Connect again — it'll appear, even though
+     ChromeOS already lists it as paired. You only do this once: the pick is
+     remembered and later connects skip the chooser entirely. Use "Forget
+     saved device" if you ever pick the wrong one.
+
+   If the log then says the ATVV service isn't there, it lists which services
+   the device does expose — that means you picked a different device, or this
+   remote model doesn't speak ATVV at all.
 2. **Debug log** — shows raw control/audio notifications. Press the mic
    button and confirm you see `AUDIO_START` / audio frames / `AUDIO_STOP`.
    The exact numeric codes in `voice.js` (`CTL` object) are a best guess from
@@ -72,32 +91,57 @@ For a production Chromebox, package and push this via the Google Admin
 Console (Kiosk / managed extensions) instead of loading unpacked, so it
 survives resets and updates automatically.
 
-## Update checking
+## Updates
 
-Chrome won't silently auto-install an unpacked extension the way Sparkle
-does for a macOS app — there's no equivalent without publishing to the
-Chrome Web Store or enrolling the device in Google Admin. What this
-extension *can* do: periodically check a `version.json` file you host, and
-tell you (badge on the icon + banner on the **About** tab) when a newer
-build exists. You still download and reload it yourself.
+The extension polls a `version.json` you host every 6 hours (plus whenever
+you click "Check now"), badges the toolbar icon when a newer build exists,
+and — if you let it — installs that build itself.
 
-1. Host a `version.json` somewhere public, e.g. in this repo on GitHub and
-   read via the raw URL:
+### Automatic install (no zip, no manual reload)
 
-   ```json
-   {
-     "version": "1.2.0",
-     "downloadUrl": "https://github.com/you/remote-button-mapper/releases/download/v1.2.0/remote-button-mapper.zip",
-     "notes": "Fixed ADPCM nibble order; added Settings tabs."
-   }
-   ```
+Chrome can't auto-install an unpacked extension the way the Web Store does,
+but the Settings page can write to a folder you grant it. So:
 
-2. In **Settings → About**, paste the raw URL (e.g.
-   `https://raw.githubusercontent.com/you/remote-button-mapper/main/version.json`)
-   into "Update check URL".
-3. The extension checks every 6 hours automatically, plus whenever you
-   click "Check now". When `version` in that file is newer than the
-   extension's own `manifest.json` version, you'll see a red badge and a
-   download link.
-4. Bump `"version"` in both `manifest.json` and your hosted `version.json`
-   together on every release you want people to be notified about.
+1. Open **Settings → About → Automatic updates → "Choose extension folder…"**
+   and pick the folder this extension is loaded from. Chrome asks once for
+   write access; the page refuses any folder whose `manifest.json` isn't this
+   extension.
+2. Leave "Install new versions automatically" ticked.
+3. From then on, whenever a newer version is announced and you open the
+   Settings page, it downloads the new files, overwrites them in that folder,
+   and reloads the extension. The About tab then says which version it
+   installed.
+
+The install is all-or-nothing on the download side: every file is fetched
+into memory first, and the new `manifest.json` must declare the same version
+`version.json` claimed, or nothing is written. `baseUrl` must be https.
+
+If Chrome forgets the write grant after a browser restart, the About tab says
+so — click "Install update now" once to re-grant (permission prompts need a
+click, so this can't happen silently in the background).
+
+### Hosting version.json
+
+```json
+{
+  "version": "1.2.0",
+  "baseUrl": "https://raw.githubusercontent.com/you/repo/v1.2.0",
+  "files": ["manifest.json", "background.js", "content.js", "..."],
+  "removedFiles": [],
+  "downloadUrl": "https://github.com/you/repo/releases/download/v1.2.0/remote-button-mapper.zip",
+  "notes": "What changed"
+}
+```
+
+- `baseUrl` + `files` are what make automatic install possible — each name is
+  fetched as `baseUrl/name`. Point `baseUrl` at a **tag**, not `main`, so a
+  half-pushed branch can't be installed. List every file the extension needs;
+  anything missing from the list just keeps its old copy on disk. Put files
+  deleted in this release into `removedFiles`.
+- Without `baseUrl`/`files` you still get the badge and the "Download
+  manually" link, and you unzip and reload yourself.
+- Paste the raw URL into **Settings → About → Update source**, or set
+  `DEFAULT_UPDATE_URL` at the top of `background.js` before you ship — then
+  there's nothing to paste at all.
+- Bump `"version"` in both `manifest.json` and `version.json` on every
+  release, and update `baseUrl` to the new tag.

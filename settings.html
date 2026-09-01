@@ -53,8 +53,19 @@
             Separate Bluetooth GATT session used only for the mic button. Independent
             from step 1 — do this every time you want to use voice.
           </p>
-          <button id="connectBtn">Connect to Remote (ATVV service)</button>
+          <div class="row">
+            <button id="connectBtn">Connect to Remote (ATVV service)</button>
+            <button id="forgetDeviceBtn" class="secondary">Forget saved device</button>
+          </div>
           <div id="connState" class="state">Not connected</div>
+          <p class="hint">
+            The chooser lists <strong>all</strong> nearby Bluetooth devices, not just the
+            remote — it advertises as a keyboard, so it can't be filtered by the voice
+            service. If the list is empty, the remote is connected as a keyboard and has
+            stopped advertising: put it back into pairing mode (hold Home + Back until it
+            blinks) and click Connect again. Once picked, it's remembered and later
+            connects skip the chooser.
+          </p>
         </div>
 
         <div class="card">
@@ -156,12 +167,31 @@
         </div>
 
         <div class="card">
-          <h2>Updates</h2>
+          <h2>Automatic updates</h2>
           <p class="hint">
-            Chrome can't silently auto-install unpacked extensions. This checks a
-            <code>version.json</code> you host (e.g. on GitHub) and tells you when a newer
-            build is available — you still unzip and click "Reload" on
-            <code>chrome://extensions</code> yourself.
+            Point this at the extension's own folder once. After that, when the hosted
+            <code>version.json</code> announces a newer build, opening this page downloads
+            the new files, writes them into that folder and reloads the extension —
+            no zip, no <code>chrome://extensions</code>.
+          </p>
+          <button id="updFolderBtn" class="secondary">Choose extension folder…</button>
+          <div id="updFolderState" class="state"></div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="updAutoToggle" checked />
+            Install new versions automatically when this page is open
+          </label>
+          <div class="row">
+            <button id="updInstallBtn">Install update now</button>
+          </div>
+          <div id="updInstallState" class="state"></div>
+        </div>
+
+        <div class="card">
+          <h2>Update source</h2>
+          <p class="hint">
+            The <code>version.json</code> that gets polled every 6 hours. It needs a
+            <code>baseUrl</code> and a <code>files</code> list for automatic installs;
+            without them you only get a notification and a manual download link.
           </p>
           <label>Update check URL (raw version.json)
             <input type="text" id="updateUrl" placeholder="https://raw.githubusercontent.com/you/repo/main/version.json" />
@@ -180,5 +210,6 @@
   <script src="adpcm.js"></script>
   <script src="voice.js"></script>
   <script src="update.js"></script>
+  <script src="selfupdate.js"></script>
 </body>
 </html>

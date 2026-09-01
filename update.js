@@ -3,8 +3,13 @@ document.getElementById("currentVersion").textContent = chrome.runtime.getManife
 const updateUrlInput = document.getElementById("updateUrl");
 const updateStateEl = document.getElementById("updateState");
 
-chrome.storage.sync.get(["updateUrl"], (data) => {
-  if (data.updateUrl) updateUrlInput.value = data.updateUrl;
+// Falls back to DEFAULT_UPDATE_URL baked into background.js, so a build shipped
+// with that constant set needs no URL pasted here at all.
+chrome.runtime.sendMessage({ cmd: "getUpdateUrl" }, (res) => {
+  if (res && res.effectiveUrl) {
+    updateUrlInput.value = res.updateUrl || "";
+    if (!res.updateUrl) updateUrlInput.placeholder = res.effectiveUrl + " (built in)";
+  }
 });
 
 updateUrlInput.addEventListener("change", (e) => {
@@ -29,7 +34,7 @@ function renderUpdateState() {
       updateStateEl.innerHTML =
         `New version available: <strong>${uc.latestVersion}</strong> (checked ${when})` +
         (uc.notes ? `<br>${uc.notes}` : "") +
-        (uc.downloadUrl ? `<br><a href="${uc.downloadUrl}" target="_blank" rel="noopener">Download</a>` : "");
+        (uc.downloadUrl ? `<br><a href="${uc.downloadUrl}" target="_blank" rel="noopener">Download manually</a>` : "");
       updateStateEl.style.color = "#dc2626";
     } else {
       updateStateEl.textContent = `Up to date (latest known: ${uc.latestVersion || "?"}, checked ${when}).`;

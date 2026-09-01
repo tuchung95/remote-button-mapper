@@ -1,5 +1,27 @@
 {
-  "version": "1.1.0",
-  "downloadUrl": "https://github.com/tuchung95/remote-button-mapper/releases/download/v1.1.0/remote-button-mapper.zip",
-  "notes": "Unified Settings page (Connection / Buttons / Voice / About tabs); fixed ADPCM nibble order for voice decode."
+  "version": "1.2.0",
+  "baseUrl": "https://raw.githubusercontent.com/tuchung95/remote-button-mapper/v1.2.0",
+  "files": [
+    "actions.js",
+    "adpcm.js",
+    "background.js",
+    "content.js",
+    "icon128.png",
+    "icon16.png",
+    "icon32.png",
+    "icon48.png",
+    "manifest.json",
+    "options.js",
+    "popup.html",
+    "popup.js",
+    "selfupdate.js",
+    "settings.css",
+    "settings.html",
+    "settings.js",
+    "update.js",
+    "voice.js"
+  ],
+  "removedFiles": [],
+  "downloadUrl": "https://github.com/tuchung95/remote-button-mapper/releases/download/v1.2.0/remote-button-mapper.zip",
+  "notes": "Automatic updates: the Settings page can now install a new version into the extension folder itself and reload \u2014 no zip, no chrome://extensions. Fixed Bluetooth device discovery: the chooser no longer filters by the ATVV service, so a paired remote actually shows up, and the pick is remembered."
 }
